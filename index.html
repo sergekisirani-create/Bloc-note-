@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Bloc-notes vocal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f5;color:#14201d}
+header{background:#0f766e;color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.9;font-size:13px}
+main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
+#search{width:100%;padding:12px 14px;border:1px solid #d5dedb;border-radius:12px;font-size:16px;margin-bottom:12px}
+.note{background:#fff;border:1px solid #e0e7e4;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.note h3{margin:0 0 6px;font-size:17px}.note p{margin:0;white-space:pre-wrap;color:#3c4a46;font-size:15px;line-height:1.45}
+.meta{font-size:12px;color:#7a8a85;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{border:0;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer;background:#e7efec;color:#0f5132}
+button.primary{background:#0f766e;color:#fff}button.danger{background:#fdecec;color:#b3261e}
+audio{width:100%;margin-top:10px}
+.fab{position:fixed;right:18px;bottom:22px;display:flex;gap:10px;z-index:6}
+.fab button{border-radius:999px;padding:16px 20px;font-size:16px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+dialog{border:0;border-radius:16px;padding:0;width:min(94vw,640px)}dialog::backdrop{background:rgba(0,0,0,.45)}
+.editor{padding:18px}.editor input,.editor textarea{width:100%;border:1px solid #d5dedb;border-radius:10px;padding:12px;font-size:16px;margin-bottom:10px;font-family:inherit}
+.editor textarea{min-height:180px;resize:vertical}
+#recStatus{font-size:14px;color:#b3261e;min-height:20px}
+.empty{text-align:center;color:#7a8a85;padding:48px 16px}
+#installBtn{display:none;width:100%;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header><h1>📝 Bloc-notes vocal</h1><p>Notes et vocaux, sans connexion, sans publicité. Tout reste sur votre téléphone.</p></header>
+<main>
+<button id="installBtn" class="primary">⬇️ Installer l’application sur mon téléphone</button>
+<input id="search" type="search" placeholder="Rechercher une note…">
+<div id="list"></div>
+</main>
+<div class="fab">
+<button id="newVoice" class="primary">🎙️ Vocal</button>
+<button id="newNote" class="primary">＋ Note</button>
+</div>
+<dialog id="dlg"><div class="editor">
+<input id="title" placeholder="Titre de la note">
+<textarea id="body" placeholder="Écrivez votre note ici…"></textarea>
+<div id="recStatus"></div>
+<div id="audioBox"></div>
+<div class="row">
+<button id="recBtn">🎙️ Enregistrer un vocal</button>
+<button id="saveBtn" class="primary">Enregistrer</button>
+<button id="closeBtn">Fermer</button>
+</div>
+</div></dialog>
+<script>
+const $=id=>document.getElementById(id);
+let db,current=null,recorder=null,chunks=[],recBlob=null,recStart=0,recTimer=null;
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('bloc-notes-vocal',1);r.onupgradeneeded=()=>r.result.createObjectStore('notes',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
+function tx(mode){return db.transaction('notes',mode).objectStore('notes')}
+function allNotes(){return new Promise(res=>{const out=[];tx('readonly').openCursor().onsuccess=e=>{const c=e.target.result;if(c){out.push(c.value);c.continue()}else res(out.sort((a,b)=>(b.pinned-a.pinned)||b.updated-a.updated))}})}
+async function render(){
+ const q=$('search').value.trim().toLowerCase();const notes=(await allNotes()).filter(n=>!q||(n.title+' '+n.body).toLowerCase().includes(q));
+ $('list').innerHTML=notes.length?'':'<div class="empty">Aucune note pour le moment.<br>Touchez « ＋ Note » ou « 🎙️ Vocal » pour commencer.</div>';
+ for(const n of notes){
+  const d=document.createElement('div');d.className='note';
+  d.innerHTML=`<h3></h3><p></p><div class="meta"></div>`;
+  d.querySelector('h3').textContent=(n.pinned?'📌 ':'')+(n.title||'Sans titre');
+  d.querySelector('p').textContent=n.body||'';
+  d.querySelector('.meta').textContent=new Date(n.updated).toLocaleString('fr-FR');
+  if(n.audio){const a=document.createElement('audio');a.controls=true;a.src=URL.createObjectURL(n.audio);d.appendChild(a)}
+  const row=document.createElement('div');row.className='row';
+  const open=document.createElement('button');open.textContent='Ouvrir';open.onclick=()=>openEditor(n);
+  const pin=document.createElement('button');pin.textContent=n.pinned?'Désépingler':'Épingler';pin.onclick=async()=>{n.pinned=!n.pinned;await put(n);render()};
+  const del=document.createElement('button');del.className='danger';del.textContent='Supprimer';del.onclick=async()=>{if(confirm('Supprimer cette note ?')){await delNote(n.id);render()}};
+  row.append(open,pin,del);d.appendChild(row);$('list').appendChild(d);
+ }
+}
+function put(n){return new Promise(res=>{tx('readwrite').put(n).onsuccess=res})}
+function delNote(id){return new Promise(res=>{tx('readwrite').delete(id).onsuccess=res})}
+function openEditor(n){
+ current=n||{id:Date.now(),title:'',body:'',audio:null,pinned:false,updated:Date.now()};
+ recBlob=current.audio||null;
+ $('title').value=current.title;$('body').value=current.body;$('recStatus').textContent='';
+ $('audioBox').innerHTML='';
+ if(recBlob){const a=document.createElement('audio');a.controls=true;a.src=URL.createObjectURL(recBlob);$('audioBox').appendChild(a)}
+ $('dlg').showModal();
+}
+$('newNote').onclick=()=>openEditor(null);
+$('newVoice').onclick=()=>{openEditor(null);setTimeout(toggleRec,300)};
+$('closeBtn').onclick=()=>$('dlg').close();
+$('saveBtn').onclick=async()=>{
+ current.title=$('title').value.trim();current.body=$('body').value;current.audio=recBlob;current.updated=Date.now();
+ await put(current);$('dlg').close();render();
+};
+async function toggleRec(){
+ if(recorder&&recorder.state==='recording'){recorder.stop();return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  chunks=[];recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{
+   stream.getTracks().forEach(t=>t.stop());clearInterval(recTimer);
+   recBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+   $('recStatus').textContent='✅ Vocal enregistré. Touchez Enregistrer pour garder la note.';
+   $('recBtn').textContent='🎙️ Réenregistrer';
+   $('audioBox').innerHTML='';const a=document.createElement('audio');a.controls=true;a.src=URL.createObjectURL(recBlob);$('audioBox').appendChild(a);
+  };
+  recorder.start();recStart=Date.now();$('recBtn').textContent='⏹️ Arrêter';
+  recTimer=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('recStatus').textContent='🔴 Enregistrement… '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
+ }catch(e){$('recStatus').textContent='⚠️ Micro non autorisé. Autorisez le micro dans le navigateur.'}
+}
+$('recBtn').onclick=toggleRec;
+$('search').oninput=render;
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('installBtn').style.display='block'});
+$('installBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('installBtn').style.display='none'}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+openDB().then(render);
+</script>
+</body>
+</html>
