@@ -8,12 +8,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f5;color:#14201d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f5;color:#14201d}body.dark{background:#101614;color:#e8f0ed}body.dark .note{background:#1a2320;border-color:#2a3632}body.dark .note p{color:#c3d2cc}body.dark #search,body.dark .editor input,body.dark .editor textarea{background:#1a2320;color:#e8f0ed;border-color:#2a3632}body.dark dialog{background:#141c19;color:#e8f0ed}body.dark button{background:#24322d;color:#bfe3d8}
 header{background:#0f766e;color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
 header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.9;font-size:13px}
 main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
 #search{width:100%;padding:12px 14px;border:1px solid #d5dedb;border-radius:12px;font-size:16px;margin-bottom:12px}
-.note{background:#fff;border:1px solid #e0e7e4;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.note{background:#fff;border:1px solid #e0e7e4;border-radius:12px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.05)}.note p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .note h3{margin:0 0 6px;font-size:17px}.note p{margin:0;white-space:pre-wrap;color:#3c4a46;font-size:15px;line-height:1.45}
 .meta{font-size:12px;color:#7a8a85;margin-top:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -31,7 +31,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,640px)}dialog::backd
 </style>
 </head>
 <body>
-<header><h1>📝 Bloc-notes vocal</h1><p>Notes et vocaux, sans connexion, sans publicité. Tout reste sur votre téléphone.</p></header>
+<header><h1>📝 Bloc-notes vocal</h1><p>Notes et vocaux, sans connexion, sans publicité. Tout reste sur votre téléphone.</p><div class="row"><button id="themeBtn">🌙 Mode sombre</button><button id="settingsBtn">⚙️ Paramètres</button></div></header>
 <main>
 <button id="installBtn" class="primary">⬇️ Installer l’application sur mon téléphone</button>
 <input id="search" type="search" placeholder="Rechercher une note…">
@@ -96,7 +96,7 @@ async function toggleRec(){
  if(recorder&&recorder.state==='recording'){recorder.stop();return}
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  chunks=[];recorder=new MediaRecorder(stream);
+  chunks=[];recorder=new MediaRecorder(stream,{audioBitsPerSecond:32000});
   recorder.ondataavailable=e=>chunks.push(e.data);
   recorder.onstop=()=>{
    stream.getTracks().forEach(t=>t.stop());clearInterval(recTimer);
@@ -114,6 +114,10 @@ $('search').oninput=render;
 let deferred=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('installBtn').style.display='block'});
 $('installBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('installBtn').style.display='none'}};
+function applyTheme(t){document.body.classList.toggle('dark',t==='dark');$('themeBtn').textContent=t==='dark'?'☀️ Mode clair':'🌙 Mode sombre';localStorage.setItem('theme',t)}
+applyTheme(localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+$('themeBtn').onclick=()=>applyTheme(document.body.classList.contains('dark')?'light':'dark');
+$('settingsBtn').onclick=async()=>{const notes=await allNotes();let bytes=0;notes.forEach(n=>{bytes+=(n.title+n.body).length;if(n.audio)bytes+=n.audio.size});alert('Paramètres\n\nThème : '+(document.body.classList.contains('dark')?'sombre':'clair')+' (bouton en haut)\nNotes : '+notes.length+'\nEspace utilisé : '+(bytes/1024).toFixed(1)+' Ko\nVocaux : qualité légère (32 kb/s) pour économiser l\'espace.\nAucune publicité, aucun compte, tout reste sur ce téléphone.')};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 openDB().then(render);
 </script>
