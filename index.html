@@ -37,6 +37,12 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,640px)}dialog::backd
 <input id="search" type="search" placeholder="Rechercher une note…">
 <div id="list"></div>
 </main>
+<dialog id="settingsDlg"><div class="editor">
+<h2 style="margin:0 0 14px">⚙️ Paramètres</h2>
+<div class="row"><button id="setTheme">🌙 Mode sombre</button></div>
+<p id="setInfo" style="line-height:1.6"></p>
+<div class="row"><button id="setClose" class="primary">Fermer</button></div>
+</div></dialog>
 <div class="fab">
 <button id="newVoice" class="primary">🎙️ Vocal</button>
 <button id="newNote" class="primary">＋ Note</button>
@@ -117,7 +123,9 @@ $('installBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.
 function applyTheme(t){document.body.classList.toggle('dark',t==='dark');$('themeBtn').textContent=t==='dark'?'☀️ Mode clair':'🌙 Mode sombre';localStorage.setItem('theme',t)}
 applyTheme(localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 $('themeBtn').onclick=()=>applyTheme(document.body.classList.contains('dark')?'light':'dark');
-$('settingsBtn').onclick=async()=>{const notes=await allNotes();let bytes=0;notes.forEach(n=>{bytes+=(n.title+n.body).length;if(n.audio)bytes+=n.audio.size});alert('Paramètres\n\nThème : '+(document.body.classList.contains('dark')?'sombre':'clair')+' (bouton en haut)\nNotes : '+notes.length+'\nEspace utilisé : '+(bytes/1024).toFixed(1)+' Ko\nVocaux : qualité légère (32 kb/s) pour économiser l\'espace.\nAucune publicité, aucun compte, tout reste sur ce téléphone.')};
+$('settingsBtn').onclick=async()=>{const notes=await allNotes();let bytes=0;notes.forEach(n=>{bytes+=(n.title+n.body).length;if(n.audio)bytes+=n.audio.size});$('setInfo').innerHTML='Notes : <b>'+notes.length+'</b><br>Espace utilisé : <b>'+(bytes/1024).toFixed(1)+' Ko</b><br>Vocaux : qualité légère pour économiser l\'espace.<br>Aucune publicité, aucun compte, tout reste sur ce téléphone.';$('setTheme').textContent=document.body.classList.contains('dark')?'☀️ Passer en mode clair':'🌙 Passer en mode sombre';$('settingsDlg').showModal()};
+$('setTheme').onclick=()=>{applyTheme(document.body.classList.contains('dark')?'light':'dark');$('setTheme').textContent=document.body.classList.contains('dark')?'☀️ Passer en mode clair':'🌙 Passer en mode sombre'};
+$('setClose').onclick=()=>$('settingsDlg').close();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 openDB().then(render);
 </script>
